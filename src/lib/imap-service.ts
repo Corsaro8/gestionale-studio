@@ -72,7 +72,8 @@ export async function fetchNewEmails(
         searchCriteria = { since };
       }
 
-      const uids = await client.search(searchCriteria, { uid: true });
+      const uidsRaw = await client.search(searchCriteria, { uid: true });
+      const uids = Array.isArray(uidsRaw) ? uidsRaw : [];
       const toFetch = uids.slice(-maxMessages); // più recenti
 
       if (toFetch.length === 0) return results;
