@@ -1,0 +1,20 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/fetch-emails?kind=imap",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/fetch-emails?kind=pec",
+      "schedule": "*/2 * * * *"
+    }
+  ],
+  "functions": {
+    "src/app/api/cron/fetch-emails/route.ts": {
+      "maxDuration": 300
+    },
+    "src/app/api/bozza/generate/route.ts": {
+      "maxDuration": 60
+    }
+  }
+}

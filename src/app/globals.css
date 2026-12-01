@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  --bg: #f6f7f9;
+  --card: #ffffff;
+  --text: #0f172a;
+  --t2: #475569;
+  --t3: #94a3b8;
+  --bd: #e5e7eb;
+  --sub: #f8fafc;
+  --sub2: #f1f5f9;
+  --ac: #1e3a5f;
+  --red: #c53030;
+  --rbg: #fef2f2;
+  --yl: #c9a227;
+  --ybg: #fef9e7;
+  --grn: #16a34a;
+  --gbg: #f0fdf4;
+  --bbg: #eff6ff;
+  --pill: #ffffff;
+  --colbg: #f1f3f6;
+}
+
+.dark {
+  --bg: #070b16;
+  --card: #131a2a;
+  --text: #f1f5f9;
+  --t2: #cbd5e1;
+  --t3: #64748b;
+  --bd: #1f2a3d;
+  --sub: #0f1624;
+  --sub2: #1a2235;
+  --ac: #60a5fa;
+  --red: #f87171;
+  --rbg: #2a0e0e;
+  --yl: #fbbf24;
+  --ybg: #2a1f05;
+  --grn: #4ade80;
+  --gbg: #0a2314;
+  --bbg: #0f2140;
+  --pill: #1a2235;
+  --colbg: #0c1322;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  margin: 0;
+}
+
+.mono { font-family: 'JetBrains Mono', monospace; }
