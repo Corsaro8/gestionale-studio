@@ -37,10 +37,8 @@ export async function testImapConnection(account: {
   });
   try {
     await client.connect();
-    const mailboxes: string[] = [];
-    for await (const box of client.list()) {
-      mailboxes.push(box.path);
-    }
+    const list = await client.list();
+    const mailboxes: string[] = list.map((box) => box.path);
     await client.logout();
     return { ok: true, mailboxes };
   } catch (e: any) {
@@ -138,7 +136,8 @@ export async function fetchSentEmails(
   await client.connect();
   let sentFolder = 'INBOX.Sent';
   try {
-    for await (const box of client.list()) {
+    const boxes = await client.list();
+    for (const box of boxes) {
       const lower = box.path.toLowerCase();
       if (
         lower.includes('sent') ||
