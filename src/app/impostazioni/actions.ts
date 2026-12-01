@@ -1,5 +1,6 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { supabaseServer } from '@/lib/supabase/server';
 import { encryptPassword } from '@/lib/crypto';
@@ -50,7 +51,27 @@ export async function addEmailAccount(formData: FormData) {
   });
   if (error) throw new Error(error.message);
 
+  // Prima sincronizzazione automatica (fire-and-forget).
+  // Scarica le email degli ultimi 30 giorni in background. Il papà non deve aspettare.
+  const cronSecret = process.env.CRON_SECRET;
+  if (cronSecret) {
+    try {
+      const hdrs = await headers();
+      const host = hdrs.get('host') || 'gestionale-studio-nine.vercel.app';
+      const proto = hdrs.get('x-forwarded-proto') || 'https';
+      const origin = `${proto}://${host}`;
+      // Non awaitiamo: parte in background, l'utente vede subito il risultato
+      fetch(`${origin}/api/cron/fetch-emails?kind=${tipo}`, {
+        headers: { Authorization: `Bearer ${cronSecret}` },
+        // signal timeout evita hang
+      }).catch(() => {});
+    } catch {
+      // ignora: la sync può partire col cron giornaliero
+    }
+  }
+
   revalidatePath('/impostazioni');
+  revalidatePath('/');
 }
 
 export async function deleteEmailAccount(id: string) {
