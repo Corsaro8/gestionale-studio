@@ -1,12 +1,8 @@
 {
   "crons": [
     {
-      "path": "/api/cron/fetch-emails?kind=imap",
-      "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/cron/fetch-emails?kind=pec",
-      "schedule": "*/2 * * * *"
+      "path": "/api/cron/fetch-emails?kind=all",
+      "schedule": "0 8 * * *"
     }
   ],
   "functions": {
