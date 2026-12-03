@@ -2,56 +2,150 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
 :root {
-  --bg: #f6f7f9;
+  /* Superfici */
+  --bg: #fafbfc;
   --card: #ffffff;
-  --text: #0f172a;
-  --t2: #475569;
-  --t3: #94a3b8;
-  --bd: #e5e7eb;
-  --sub: #f8fafc;
-  --sub2: #f1f5f9;
-  --ac: #1e3a5f;
-  --red: #c53030;
-  --rbg: #fef2f2;
-  --yl: #c9a227;
-  --ybg: #fef9e7;
-  --grn: #16a34a;
-  --gbg: #f0fdf4;
-  --bbg: #eff6ff;
+  --sub: #f7f8fa;
+  --sub2: #eef1f5;
+  --colbg: #f1f3f7;
   --pill: #ffffff;
-  --colbg: #f1f3f6;
+  /* Testo */
+  --text: #0a1428;
+  --t2: #3e4b63;
+  --t3: #8b96ab;
+  /* Bordi */
+  --bd: #e8ebf0;
+  --bd-strong: #d1d6df;
+  /* Accent (brand) */
+  --ac: #1e3a5f;
+  --ac-weak: rgba(30, 58, 95, 0.08);
+  /* Stati */
+  --red: #dc2626;
+  --rbg: #fef2f2;
+  --yl: #d97706;
+  --ybg: #fef3c7;
+  --grn: #059669;
+  --gbg: #ecfdf5;
+  --bbg: #eff6ff;
+  /* Shadow (sottile) */
+  --shadow-sm: 0 1px 2px rgba(10, 20, 40, 0.04);
+  --shadow-md: 0 4px 12px rgba(10, 20, 40, 0.06);
+  --shadow-hover: 0 8px 24px rgba(10, 20, 40, 0.08);
+  /* Radius */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 18px;
 }
 
-.dark {
-  --bg: #070b16;
-  --card: #131a2a;
-  --text: #f1f5f9;
-  --t2: #cbd5e1;
-  --t3: #64748b;
-  --bd: #1f2a3d;
-  --sub: #0f1624;
+[data-theme="dark"], .dark {
+  --bg: #0b0f1a;
+  --card: #141a28;
+  --sub: #10151f;
   --sub2: #1a2235;
-  --ac: #60a5fa;
-  --red: #f87171;
-  --rbg: #2a0e0e;
-  --yl: #fbbf24;
-  --ybg: #2a1f05;
-  --grn: #4ade80;
-  --gbg: #0a2314;
-  --bbg: #0f2140;
+  --colbg: #0f1422;
   --pill: #1a2235;
-  --colbg: #0c1322;
+
+  --text: #eef2f8;
+  --t2: #b4bdcc;
+  --t3: #6b768c;
+
+  --bd: #1f2a3d;
+  --bd-strong: #2b3952;
+
+  --ac: #5b8def;
+  --ac-weak: rgba(91, 141, 239, 0.14);
+
+  --red: #f87171;
+  --rbg: rgba(248, 113, 113, 0.1);
+  --yl: #fbbf24;
+  --ybg: rgba(251, 191, 36, 0.1);
+  --grn: #34d399;
+  --gbg: rgba(52, 211, 153, 0.1);
+  --bbg: rgba(91, 141, 239, 0.1);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
-body {
+* {
+  box-sizing: border-box;
+}
+
+html, body {
   background: var(--bg);
   color: var(--text);
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'Inter', -apple-system, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: 'ss01', 'ss02', 'cv11', 'liga';
   margin: 0;
+  letter-spacing: -0.005em;
 }
 
-.mono { font-family: 'JetBrains Mono', monospace; }
+.mono {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-feature-settings: 'tnum';
+}
+
+h1, h2, h3, h4 { letter-spacing: -0.015em; }
+
+/* Scrollbar sottile */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--bd); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--bd-strong); }
+
+/* Card e sezioni */
+.card {
+  background: var(--card);
+  border: 1px solid var(--bd);
+  border-radius: var(--r-lg);
+  transition: all 0.15s ease;
+}
+.card:hover { border-color: var(--bd-strong); }
+
+/* Pulsanti */
+button, .btn {
+  font-family: inherit;
+  transition: all 0.15s ease;
+}
+
+/* Hover state generico su link di card */
+a.card-link {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  transition: all 0.15s ease;
+}
+a.card-link:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-hover);
+}
+
+/* Badge */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.label {
+  display: block;
+  font-size: 11px;
+  color: var(--t3);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
