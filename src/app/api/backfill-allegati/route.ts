@@ -1,7 +1,7 @@
 // Recupera gli allegati delle email già importate (prima che esistesse il salvataggio allegati).
 // Rilegge i messaggi dalla casella IMAP e salva gli allegati per le email che non ne hanno.
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
+import { supabaseAdmin, supabaseServer } from '@/lib/supabase/server';
 import { fetchNewEmails } from '@/lib/imap-service';
 import { saveAttachments } from '@/lib/save-attachments';
 
@@ -9,8 +9,14 @@ export const runtime = 'nodejs';
 export const maxDuration = 300;
 
 export async function GET(req: NextRequest) {
+  // Accesso: timer con CRON_SECRET, oppure utente collegato (solo le sue caselle; admin = tutte)
+  let onlyUser: string | null = null;
   if (req.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+    const us = await supabaseServer();
+    const { data: { user } } = await us.auth.getUser();
+    if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+    const { data: prof } = await us.from('profili_utente').select('ruolo').eq('id', user.id).maybeSingle();
+    if (prof?.ruolo !== 'admin') onlyUser = user.id;
   }
   const sb = supabaseAdmin();
   const days = Number(req.nextUrl.searchParams.get('days') ?? 30);
@@ -18,6 +24,7 @@ export async function GET(req: NextRequest) {
 
   let q = sb.from('email_accounts').select('*').eq('attivo', true);
   if (accountId) q = q.eq('id', accountId);
+  if (onlyUser) q = q.eq('user_id', onlyUser);
   const { data: accounts } = await q;
 
   const results: any[] = [];
