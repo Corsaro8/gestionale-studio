@@ -46,79 +46,92 @@ export async function testImapConnection(account: {
   }
 }
 
-// Fetch delle email con UID > lastUid (default: ultimi 30 giorni se nessun UID salvato)
+// Cartelle da escludere (spam, cestino, bozze, inviate — gestite altrove)
+const SKIP_FOLDER_PATTERNS = [
+  /\btrash\b/i, /\bcestino\b/i, /\bdeleted\b/i, /\beliminati?\b/i,
+  /\bspam\b/i, /\bjunk\b/i, /\bposta indesiderata\b/i,
+  /\bdrafts?\b/i, /\bbozze\b/i,
+  /\bsent\b/i, /\binviat[ei]\b/i, /\bposta inviata\b/i,
+  /\barchive\b/i, /\barchivi[oi]\b/i, // gli archivi li saltiamo, user li ha già letti
+];
+
+function shouldSkipFolder(path: string, flags: Set<string>): boolean {
+  if (flags.has('\\Noselect') || flags.has('\\NonExistent')) return true;
+  if (flags.has('\\Trash') || flags.has('\\Junk') || flags.has('\\Drafts') || flags.has('\\Sent') || flags.has('\\Archive')) return true;
+  return SKIP_FOLDER_PATTERNS.some(re => re.test(path));
+}
+
+// Fetch delle email da TUTTE le cartelle (esclusi Trash, Sent, Drafts, Spam).
+// Dedup via message_id lato DB. UID per-folder non è univoco, quindi usiamo solo la data.
 export async function fetchNewEmails(
   account: EmailAccount,
   options: { folder?: string; sinceDays?: number; maxMessages?: number } = {}
 ): Promise<ParsedEmailBasic[]> {
-  const folder = options.folder ?? 'INBOX';
   const sinceDays = options.sinceDays ?? 30;
-  const maxMessages = options.maxMessages ?? 200;
+  const maxMessages = options.maxMessages ?? 500;
+
+  const since = new Date();
+  since.setDate(since.getDate() - sinceDays);
 
   const client = buildImapClient(account);
   const results: ParsedEmailBasic[] = [];
 
   await client.connect();
   try {
-    const lock = await client.getMailboxLock(folder);
-    try {
-      // Costruiamo il range: UID > lastUidSeen, oppure data > since
-      let searchCriteria: any;
-      if (account.last_uid_seen > 0) {
-        searchCriteria = { uid: `${account.last_uid_seen + 1}:*` };
-      } else {
-        const since = new Date();
-        since.setDate(since.getDate() - sinceDays);
-        searchCriteria = { since };
-      }
+    // Lista delle cartelle da leggere
+    let folders: string[];
+    if (options.folder) {
+      folders = [options.folder];
+    } else {
+      const list = await client.list();
+      folders = list
+        .filter(box => !shouldSkipFolder(box.path, new Set(box.flags as any)))
+        .map(box => box.path);
+    }
 
-      const uidsRaw = await client.search(searchCriteria, { uid: true });
-      const uids = Array.isArray(uidsRaw) ? uidsRaw : [];
-      const toFetch = uids.slice(-maxMessages); // più recenti
-
-      if (toFetch.length === 0) return results;
-
-      for await (const msg of client.fetch(toFetch, {
-        source: true,
-        uid: true,
-        envelope: true,
-      }, { uid: true })) {
+    for (const folder of folders) {
+      try {
+        const lock = await client.getMailboxLock(folder);
         try {
-          const parsed = await simpleParser(msg.source as Buffer);
-          results.push({
-            messageId: parsed.messageId,
-            uid: Number(msg.uid),
-            subject: parsed.subject ?? '',
-            from: parsed.from?.value?.[0]
-              ? {
-                  name: parsed.from.value[0].name,
-                  address: parsed.from.value[0].address ?? '',
-                }
-              : { address: '' },
-            to: (parsed.to && 'value' in parsed.to
-              ? parsed.to.value
-              : []
-            ).map((a: any) => a.address).filter(Boolean),
-            cc: (parsed.cc && 'value' in parsed.cc
-              ? parsed.cc.value
-              : []
-            ).map((a: any) => a.address).filter(Boolean),
-            date: parsed.date ?? new Date(),
-            bodyPlain: parsed.text ?? '',
-            bodyHtml: parsed.html ? String(parsed.html) : '',
-            attachments: (parsed.attachments ?? []).map((a) => ({
-              filename: a.filename ?? 'allegato',
-              contentType: a.contentType ?? 'application/octet-stream',
-              size: a.size,
-              content: a.content,
-            })),
-          });
-        } catch (e) {
-          console.error('Parse email error', e);
+          const uidsRaw = await client.search({ since }, { uid: true });
+          const uids = Array.isArray(uidsRaw) ? uidsRaw : [];
+          if (uids.length === 0) continue;
+          const toFetch = uids.slice(-maxMessages);
+
+          for await (const msg of client.fetch(toFetch, {
+            source: true, uid: true, envelope: true,
+          }, { uid: true })) {
+            try {
+              const parsed = await simpleParser(msg.source as Buffer);
+              results.push({
+                messageId: parsed.messageId,
+                uid: Number(msg.uid),
+                subject: parsed.subject ?? '',
+                from: parsed.from?.value?.[0]
+                  ? { name: parsed.from.value[0].name, address: parsed.from.value[0].address ?? '' }
+                  : { address: '' },
+                to: (parsed.to && 'value' in parsed.to ? parsed.to.value : []).map((a: any) => a.address).filter(Boolean),
+                cc: (parsed.cc && 'value' in parsed.cc ? parsed.cc.value : []).map((a: any) => a.address).filter(Boolean),
+                date: parsed.date ?? new Date(),
+                bodyPlain: parsed.text ?? '',
+                bodyHtml: parsed.html ? String(parsed.html) : '',
+                attachments: (parsed.attachments ?? []).map((a) => ({
+                  filename: a.filename ?? 'allegato',
+                  contentType: a.contentType ?? 'application/octet-stream',
+                  size: a.size,
+                  content: a.content,
+                })),
+              });
+            } catch (e) {
+              console.error(`Parse email error in ${folder}:`, e);
+            }
+          }
+        } finally {
+          lock.release();
         }
+      } catch (e) {
+        console.error(`Errore lettura cartella ${folder}:`, e);
       }
-    } finally {
-      lock.release();
     }
   } finally {
     await client.logout();
