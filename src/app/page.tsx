@@ -1,196 +1,184 @@
-// Dashboard "Oggi" - server component.
-// Legge i dati reali da Supabase.
-
+// Dashboard "Oggi"
 import Link from 'next/link';
+import { Flame, ListChecks, Mail, Star, TriangleAlert } from 'lucide-react';
 import { supabaseServer } from '@/lib/supabase/server';
 import { NavSidebar, TopBar } from '@/components/NavSidebar';
+import { TaskRow, type TaskView } from '@/components/task-row';
+import { CalendarStrip, type CalEvent } from '@/components/calendar-strip';
 import { SyncButton } from './sync-button';
 
 export const dynamic = 'force-dynamic';
 
-export default async function OggiPage() {
+const TZ = 'Europe/Rome';
+const CAT: Record<string, string> = {
+  pec_enti: 'PEC / Enti', documenti: 'Documenti', consulenza: 'Consulenza', scadenza_fiscale: 'Scadenza fiscale',
+  amministrazione: 'Amministrazione', nuovo_cliente: 'Nuovo cliente', altro: 'Altro',
+};
+const CTA: Record<string, string> = {
+  pec_enti: 'Apri', scadenza_fiscale: 'Rivedi', consulenza: 'Rispondi', nuovo_cliente: 'Rispondi', documenti: 'Registra',
+};
+
+function romeIso(d = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+function daysFrom(todayIso: string, other: string) {
+  return Math.round((new Date(other.slice(0, 10) + 'T12:00:00').getTime() - new Date(todayIso + 'T12:00:00').getTime()) / 86400000);
+}
+
+export default async function OggiPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
+  const { f = 'all' } = await searchParams;
   const sb = await supabaseServer();
   const { data: { user } } = await sb.auth.getUser();
+  const todayIso = romeIso();
+  const in5 = new Date(todayIso + 'T12:00:00'); in5.setDate(in5.getDate() + 5);
+  const from = new Date(todayIso + 'T12:00:00'); from.setDate(from.getDate() - 14);
+  const to = new Date(todayIso + 'T12:00:00'); to.setDate(to.getDate() + 90);
 
-  // Contatori dashboard
-  const { data: countersRaw } = await sb.rpc('dashboard_oggi');
-  const c = countersRaw?.[0] ?? {
-    azioni_da_fare: 0,
-    scadenze_oggi: 0,
-    email_nuove: 0,
-    email_con_bozza: 0,
-    documenti_da_registrare: 0,
-    pec_urgenti: 0,
+  const [{ data: profilo }, { data: openTasks }, { data: doneTasks }, { count: unread }, { count: starredEmails }, { data: scadenze }, { data: lastSync }] = await Promise.all([
+    user ? sb.from('profili_utente').select('nome').eq('id', user.id).maybeSingle() : Promise.resolve({ data: null } as any),
+    sb.from('tasks').select('id, titolo, urgenza, scadenza, categoria, email_id, importante, stato, created_at, clienti(nome), emails(from_name, from_email, received_at)')
+      .in('stato', ['da_fare', 'in_lavorazione', 'in_attesa', 'pronto']).order('scadenza', { ascending: true, nullsFirst: false }).limit(200),
+    sb.from('tasks').select('id, titolo, urgenza, scadenza, categoria, email_id, importante, stato, created_at, closed_at, clienti(nome), emails(from_name, from_email, received_at)')
+      .eq('stato', 'chiuso').order('closed_at', { ascending: false }).limit(20),
+    sb.from('emails').select('id', { count: 'exact', head: true }).eq('letta', false).eq('direction', 'in').neq('categoria', 'spam'),
+    sb.from('emails').select('id', { count: 'exact', head: true }).eq('importante', true),
+    sb.from('scadenze').select('id, titolo, data_scadenza, urgenza, tipo, importo, email_id, completata, clienti(nome)')
+      .gte('data_scadenza', from.toISOString().slice(0, 10)).lte('data_scadenza', to.toISOString().slice(0, 10)).order('data_scadenza'),
+    sb.from('sync_logs').select('ended_at, started_at').order('started_at', { ascending: false }).limit(1),
+  ]);
+
+  const tasks = openTasks ?? [];
+  const isUrgent = (t: any) => t.urgenza === 'alta' || (t.scadenza && daysFrom(todayIso, t.scadenza) <= 5);
+  const urgent = tasks.filter(isUrgent);
+  const starredTasks = tasks.filter((t: any) => t.importante);
+
+  // Ordine: urgenti prima, poi importanti, poi per scadenza
+  const rank = (t: any) => (isUrgent(t) ? 0 : t.importante ? 1 : 2);
+  const sorted = [...tasks].sort((a: any, b: any) => rank(a) - rank(b));
+  const list = f === 'urg' ? urgent : f === 'star' ? starredTasks : f === 'done' ? (doneTasks ?? []) : sorted;
+
+  const toView = (t: any): TaskView => {
+    const badges: TaskView['badges'] = [];
+    if (t.scadenza) {
+      const d = daysFrom(todayIso, t.scadenza);
+      if (d < 0) badges.push({ tone: 'red', icon: 'flame', text: `Scaduta da ${-d} gg` });
+      else if (d === 0) badges.push({ tone: 'yel', icon: 'flame', text: 'Oggi' });
+      else if (d <= 5) badges.push({ tone: 'red', icon: 'flame', text: `Scade in ${d} gg` });
+      else badges.push({ tone: 'gray', text: `Entro ${new Date(t.scadenza).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` });
+    } else if (['consulenza', 'nuovo_cliente'].includes(t.categoria) && t.emails?.received_at) {
+      const age = -daysFrom(todayIso, t.emails.received_at);
+      if (age >= 2) badges.push({ tone: 'red', icon: 'clock', text: `Senza risposta da ${age} gg` });
+    }
+    if (t.urgenza === 'alta' && !badges.some((b) => b.tone === 'red')) badges.push({ tone: 'red', text: 'Urgente' });
+    if (t.categoria && CAT[t.categoria]) badges.push({ tone: 'gray', text: CAT[t.categoria] });
+    if (t.stato === 'chiuso') badges.unshift({ tone: 'grn', text: 'Fatto' });
+    const meta = [t.clienti?.nome, t.emails?.from_name || t.emails?.from_email].filter(Boolean).join(' · ');
+    return {
+      id: t.id, titolo: t.titolo, meta, href: t.email_id ? `/email/${t.email_id}` : '/kanban',
+      badges, done: t.stato === 'chiuso', star: !!t.importante, cta: CTA[t.categoria] ?? 'Apri',
+    };
   };
 
-  // Tasks urgenti (ordinati per urgenza + scadenza)
-  const { data: tasks } = await sb
-    .from('tasks')
-    .select('id, titolo, descrizione, urgenza, scadenza, categoria, email_id, clienti(nome)')
-    .in('stato', ['da_fare', 'in_lavorazione'])
-    .order('urgenza', { ascending: false })
-    .order('scadenza', { ascending: true, nullsFirst: false })
-    .limit(10);
+  // Notifica principale: la scadenza aperta più vicina entro 5 giorni
+  const openScad = (scadenze ?? []).filter((s: any) => !s.completata && daysFrom(todayIso, s.data_scadenza) <= 5 && daysFrom(todayIso, s.data_scadenza) >= -3);
+  const top = openScad[0];
+  const topTask = !top ? urgent.find((t: any) => t.scadenza) : null;
 
-  // Prossimi 7 giorni
-  const today = new Date();
-  const in7days = new Date(today);
-  in7days.setDate(today.getDate() + 7);
-  const { data: scadenze } = await sb
-    .from('scadenze')
-    .select('id, titolo, data_scadenza, urgenza, clienti(nome)')
-    .eq('completata', false)
-    .gte('data_scadenza', today.toISOString().slice(0, 10))
-    .lte('data_scadenza', in7days.toISOString().slice(0, 10))
-    .order('data_scadenza')
-    .limit(10);
+  // Eventi calendario
+  const events: CalEvent[] = [
+    ...(scadenze ?? []).filter((s: any) => !s.completata).map((s: any) => ({
+      date: s.data_scadenza, titolo: s.titolo,
+      sub: [s.clienti?.nome, s.importo ? `€ ${Number(s.importo).toLocaleString('it-IT')}` : null].filter(Boolean).join(' · '),
+      color: s.urgenza === 'alta' || s.tipo === 'fiscale_fissa' ? 'var(--red)' : 'var(--ac)',
+      href: s.email_id ? `/email/${s.email_id}` : '/calendario',
+    })),
+    ...tasks.filter((t: any) => t.scadenza).map((t: any) => ({
+      date: romeIso(new Date(t.scadenza)), titolo: t.titolo,
+      ora: new Date(t.scadenza).toLocaleTimeString('it-IT', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }).replace('00:00', ''),
+      sub: t.clienti?.nome ?? undefined, color: 'var(--yl)', href: t.email_id ? `/email/${t.email_id}` : '/kanban',
+    })),
+  ];
 
-  // Promesse da mantenere
-  const { data: promesse } = await sb.rpc('promesse_da_mantenere');
-
-  // Ultima sync email (per mostrare quando è stato aggiornato)
-  const { data: lastSync } = await sb
-    .from('sync_logs')
-    .select('ended_at, started_at, emails_fetched, emails_classified, success')
-    .order('started_at', { ascending: false })
-    .limit(1);
+  const hour = Number(new Intl.DateTimeFormat('it-IT', { timeZone: TZ, hour: 'numeric', hour12: false }).format(new Date()));
+  const saluto = hour < 13 ? 'Buongiorno' : hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
+  const rawName = profilo?.nome || (user?.email ?? '').split(/[@.]/)[0];
+  const nome = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+  const dateStr = new Date().toLocaleDateString('it-IT', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
   const ultimaSync = lastSync?.[0]?.ended_at || lastSync?.[0]?.started_at || null;
-  const cronInCorso = lastSync?.[0] && !lastSync[0].ended_at;
 
-  const dateStr = today.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  const chip = (k: string, label: string) => <Link href={k === 'all' ? '/' : `/?f=${k}`} className={`chip ${f === k ? 'on' : ''}`} scroll={false}>{label}</Link>;
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <TopBar title="Studio" subtitle={`Oggi · ${dateStr}`} />
-      <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+      <TopBar title="Oggi" subtitle={dateStr} />
+      <div style={{ display: 'flex', flex: 1 }}>
         <NavSidebar active="oggi" />
-        <main style={{ flex: 1, padding: '28px 36px', overflowY: 'auto' }}>
+        <main className="pg">
 
-          <div style={{ marginBottom: 28, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
-            <div>
-              <h1 style={{ margin: '0 0 6px', fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em' }}>
-                Buongiorno{user?.email ? `, ${user.email.split('@')[0]}` : ''}
-              </h1>
-              <div style={{ fontSize: 14, color: 'var(--t2)' }}>
-                Hai <b className="mono">{c.azioni_da_fare}</b> cose importanti oggi.
+          {(top || topTask) && (
+            <Link className="notice" href={top ? (top.email_id ? `/email/${top.email_id}` : '/calendario') : (topTask.email_id ? `/email/${topTask.email_id}` : '/kanban')}>
+              <TriangleAlert size={20} color="var(--red)" style={{ marginTop: 1, flexShrink: 0 }} />
+              <div>
+                <div className="nt">
+                  {top ? (() => { const d = daysFrom(todayIso, top.data_scadenza); return d < 0 ? `Scadenza passata da ${-d} giorni` : d === 0 ? 'Scadenza oggi' : `Scadenza fra ${d} giorni`; })() : 'Attività urgente in scadenza'}
+                </div>
+                <div className="ns">{top ? `${top.titolo}${top.clienti?.nome ? ' — ' + top.clienti.nome : ''}${top.importo ? ' · € ' + Number(top.importo).toLocaleString('it-IT') : ''}` : topTask.titolo}</div>
               </div>
-            </div>
-            <SyncButton ultimaSync={ultimaSync} inCorso={!!cronInCorso} />
-          </div>
-
-          {/* KPI */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginBottom: 28 }}>
-            <Kpi label="Scadenze oggi" value={c.scadenze_oggi} color="var(--red)" />
-            <Kpi label="Azioni da fare" value={c.azioni_da_fare} />
-            <Kpi label="Email arrivate" value={c.email_nuove} note={`${c.email_con_bozza} con bozza pronta`} noteColor="var(--grn)" />
-            <Kpi label="Doc. da registrare" value={c.documenti_da_registrare} />
-          </div>
-
-          {/* Promesse da mantenere */}
-          {promesse && promesse.length > 0 && (
-            <section style={{ marginBottom: 28 }}>
-              <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>Promesse da mantenere</h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {promesse.map((p: any) => (
-                  <div key={p.id} className="card" style={{ background: 'var(--card)', border: '1px solid var(--bd)', borderRadius: 10, padding: '14px 18px', borderLeft: `3px solid ${p.giorni_scaduta > 0 ? 'var(--red)' : 'var(--yl)'}` }}>
-                    <div style={{ fontSize: 10, color: p.giorni_scaduta > 0 ? 'var(--red)' : 'var(--yl)', background: p.giorni_scaduta > 0 ? 'var(--rbg)' : 'var(--ybg)', padding: '2px 7px', borderRadius: 4, fontWeight: 600, display: 'inline-block', marginBottom: 4 }}>
-                      {p.giorni_scaduta > 0 ? `IN RITARDO DI ${p.giorni_scaduta} GG` : 'PROMESSO OGGI'}
-                    </div>
-                    <div style={{ fontSize: 14, fontWeight: 600 }}>{p.promessa}</div>
-                    {p.cliente_nome && <div style={{ fontSize: 12, color: 'var(--t2)', marginTop: 3 }}>{p.cliente_nome}</div>}
-                  </div>
-                ))}
-              </div>
-            </section>
+            </Link>
           )}
 
-          {/* Tasks */}
-          <section style={{ marginBottom: 28 }}>
-            <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>Da fare entro oggi</h2>
-            {tasks && tasks.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {tasks.map((t: any) => (
-                  <Link key={t.id} href={t.email_id ? `/email/${t.email_id}` : '#'} style={{ display: 'flex', alignItems: 'center', gap: 14, background: 'var(--card)', border: '1px solid var(--bd)', borderRadius: 10, padding: '14px 18px', borderLeft: `3px solid ${urgenzaColor(t.urgenza)}`, textDecoration: 'none', color: 'inherit' }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 10, color: urgenzaColor(t.urgenza), background: urgenzaBg(t.urgenza), padding: '2px 7px', borderRadius: 4, fontWeight: 600, display: 'inline-block', marginBottom: 4 }}>
-                        {t.urgenza?.toUpperCase() || 'MEDIA'}{t.scadenza ? ` · ${formatScadenza(t.scadenza)}` : ''}
-                      </div>
-                      <div style={{ fontSize: 14, fontWeight: 600 }}>{t.titolo}</div>
-                      {t.clienti?.nome && <div style={{ fontSize: 12, color: 'var(--t2)', marginTop: 3 }}>{t.clienti.nome}</div>}
-                    </div>
-                    <button style={{ padding: '7px 14px', background: 'var(--ac)', color: '#fff', border: 'none', borderRadius: 6, fontSize: 12, fontWeight: 500 }}>Apri</button>
-                  </Link>
-                ))}
+          <div className="pg-h">
+            <div>
+              <h1>{saluto}, {nome}</h1>
+              <div className="lead">
+                {tasks.length === 0 ? 'Niente in sospeso. Le nuove email creeranno da sole le cose da fare.' :
+                  <>Hai <b>{tasks.length}</b> cose da fare{urgent.length > 0 && <> — <b>{urgent.length}</b> urgenti</>}.</>}
+              </div>
+            </div>
+            <SyncButton ultimaSync={ultimaSync} />
+          </div>
+
+          <div className="kpis">
+            <Link href="/?f=urg" scroll={false} className={`kpi ${f === 'urg' ? 'sel' : ''}`}>
+              <div className="kpi-r"><span className="kpi-l">Urgenti</span><span className="kpi-i t-red"><Flame size={17} /></span></div>
+              <div className="kpi-v">{urgent.length}</div><div className="kpi-n">scadono entro 5 giorni</div>
+            </Link>
+            <Link href="/" scroll={false} className={`kpi ${f === 'all' ? 'sel' : ''}`}>
+              <div className="kpi-r"><span className="kpi-l">Da fare</span><span className="kpi-i t-blu"><ListChecks size={17} /></span></div>
+              <div className="kpi-v">{tasks.length}</div><div className="kpi-n">attività aperte</div>
+            </Link>
+            <Link href="/email?f=unread" className="kpi">
+              <div className="kpi-r"><span className="kpi-l">Email non lette</span><span className="kpi-i t-yel"><Mail size={17} /></span></div>
+              <div className="kpi-v">{unread ?? 0}</div><div className="kpi-n">tocca per leggerle</div>
+            </Link>
+            <Link href="/?f=star" scroll={false} className={`kpi ${f === 'star' ? 'sel' : ''}`}>
+              <div className="kpi-r"><span className="kpi-l">Importanti</span><span className="kpi-i t-grn"><Star size={17} /></span></div>
+              <div className="kpi-v">{starredTasks.length + (starredEmails ?? 0)}</div><div className="kpi-n">segnate con la stella</div>
+            </Link>
+          </div>
+
+          <section className="sec">
+            <div className="sec-h">
+              <h2>Da fare</h2>
+              <div className="chips">{chip('all', 'Tutti')}{chip('urg', 'Urgenti')}{chip('star', 'Importanti')}{chip('done', 'Fatti')}</div>
+            </div>
+            {list.length > 0 ? (
+              <div className="list">
+                {list.slice(0, 30).map((t: any) => <TaskRow key={t.id} t={toView(t)} />)}
+                {list.length > 30 && <Link href="/kanban" className="lnk" style={{ alignSelf: 'center' }}>Vedi tutti i {list.length} →</Link>}
               </div>
             ) : (
-              <EmptyState text="Nessun task aperto. Le email in arrivo genereranno automaticamente task da fare." />
+              <div className="empty">{f === 'done' ? 'Nessuna attività completata di recente.' : f === 'star' ? 'Nessuna attività segnata con la stella.' : 'Niente qui. Ottimo lavoro.'}</div>
             )}
           </section>
 
-          {/* Scadenze 7gg */}
-          <section>
-            <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>Prossimi 7 giorni</h2>
-            {scadenze && scadenze.length > 0 ? (
-              <div style={{ background: 'var(--card)', border: '1px solid var(--bd)', borderRadius: 10 }}>
-                {scadenze.map((s: any) => (
-                  <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: '1px solid var(--bd)' }}>
-                    <div className="mono" style={{ fontSize: 11, color: 'var(--t2)', fontWeight: 600, width: 60 }}>{formatDateShort(s.data_scadenza)}</div>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 13, fontWeight: 500 }}>{s.titolo}</div>
-                      {s.clienti?.nome && <div style={{ fontSize: 11, color: 'var(--t3)' }}>{s.clienti.nome}</div>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState text="Nessuna scadenza nei prossimi 7 giorni." />
-            )}
+          <section className="sec">
+            <div className="sec-h"><h2>Prossimi giorni</h2><Link href="/calendario" className="lnk">Apri agenda →</Link></div>
+            <CalendarStrip events={events} todayIso={todayIso} />
           </section>
 
         </main>
       </div>
     </div>
   );
-}
-
-function Kpi({ label, value, color, note, noteColor }: { label: string; value: number; color?: string; note?: string; noteColor?: string }) {
-  return (
-    <div style={{ background: 'var(--card)', border: '1px solid var(--bd)', borderRadius: 10, padding: '16px 18px' }}>
-      <div style={{ fontSize: 11, color: 'var(--t3)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6, fontWeight: 600 }}>{label}</div>
-      <div className="mono" style={{ fontSize: 26, fontWeight: 700, color: color ?? 'var(--text)', lineHeight: 1 }}>{value}</div>
-      {note && <div style={{ fontSize: 11, color: noteColor ?? 'var(--t3)', marginTop: 2 }}>{note}</div>}
-    </div>
-  );
-}
-
-function EmptyState({ text }: { text: string }) {
-  return (
-    <div style={{ padding: 20, background: 'var(--card)', border: '1px dashed var(--bd)', borderRadius: 10, fontSize: 13, color: 'var(--t2)' }}>{text}</div>
-  );
-}
-
-function urgenzaColor(u: string | null) {
-  if (u === 'alta') return 'var(--red)';
-  if (u === 'media') return 'var(--yl)';
-  return 'var(--t3)';
-}
-function urgenzaBg(u: string | null) {
-  if (u === 'alta') return 'var(--rbg)';
-  if (u === 'media') return 'var(--ybg)';
-  return 'var(--sub2)';
-}
-function formatScadenza(iso: string) {
-  const d = new Date(iso);
-  const diff = Math.round((d.getTime() - Date.now()) / 86400000);
-  if (diff < 0) return `scaduta ${-diff}gg fa`;
-  if (diff === 0) return 'oggi';
-  if (diff === 1) return 'domani';
-  return `${diff} gg`;
-}
-function formatDateShort(iso: string) {
-  const d = new Date(iso);
-  const diff = Math.round((d.getTime() - Date.now()) / 86400000);
-  if (diff === 0) return 'OGGI';
-  if (diff === 1) return 'DOMANI';
-  return d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' }).toUpperCase();
 }

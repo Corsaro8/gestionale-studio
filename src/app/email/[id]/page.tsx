@@ -23,6 +23,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
   const bozza = bozze?.[0];
 
   if (!email) return <div style={{ padding: 40 }}>Email non trovata</div>;
+  if (!email.letta) await sb.from('emails').update({ letta: true }).eq('id', id);
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>

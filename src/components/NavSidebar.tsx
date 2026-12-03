@@ -1,81 +1,114 @@
 import Link from 'next/link';
+import { Sun, ListTodo, CalendarDays, Mail, FileText, Users, ArrowLeftRight, Settings, Search } from 'lucide-react';
 import { supabaseServer } from '@/lib/supabase/server';
 import { ThemeToggle } from './theme-toggle';
+import { NotifBell, type Notif } from './notif-bell';
+import { RefreshButton } from './refresh-button';
 
-export function NavSidebar({ active }: { active: 'oggi' | 'clienti' | 'kanban' | 'calendario' | 'email' | 'documenti' | 'impostazioni' }) {
-  const items = [
-    { k: 'oggi', label: 'Oggi', icon: '●', href: '/' },
-    { k: 'clienti', label: 'Clienti', icon: '◉', href: '/clienti' },
-    { k: 'kanban', label: 'Tasks', icon: '◆', href: '/kanban' },
-    { k: 'calendario', label: 'Agenda', icon: '▦', href: '/calendario' },
-    { k: 'email', label: 'Email', icon: '✉', href: '/email' },
-    { k: 'documenti', label: 'Doc', icon: '▤', href: '/documenti' },
-  ] as const;
+type Active = 'oggi' | 'clienti' | 'kanban' | 'calendario' | 'email' | 'documenti' | 'impostazioni' | 'convertitore';
+
+export async function NavSidebar({ active }: { active: Active }) {
+  const sb = await supabaseServer();
+  const { data: { user } } = await sb.auth.getUser();
+  const [{ count: openTasks }, { count: unread }, { data: profilo }] = await Promise.all([
+    sb.from('tasks').select('id', { count: 'exact', head: true }).in('stato', ['da_fare', 'in_lavorazione', 'in_attesa']),
+    sb.from('emails').select('id', { count: 'exact', head: true }).eq('letta', false).eq('direction', 'in').neq('categoria', 'spam'),
+    user ? sb.from('profili_utente').select('nome, initials, email').eq('id', user.id).maybeSingle() : Promise.resolve({ data: null } as any),
+  ]);
+
+  const nome = profilo?.nome || (user?.email ?? '').split('@')[0];
+  const initials = profilo?.initials || nome.slice(0, 2).toUpperCase();
+
+  const lavoro = [
+    { k: 'oggi', label: 'Oggi', Icon: Sun, href: '/' },
+    { k: 'kanban', label: 'Tasks', Icon: ListTodo, href: '/kanban', count: openTasks },
+    { k: 'calendario', label: 'Agenda', Icon: CalendarDays, href: '/calendario' },
+    { k: 'email', label: 'Email', Icon: Mail, href: '/email', count: unread },
+    { k: 'documenti', label: 'Documenti', Icon: FileText, href: '/documenti' },
+    { k: 'clienti', label: 'Clienti', Icon: Users, href: '/clienti' },
+  ];
+  const strumenti = [
+    { k: 'convertitore', label: 'Convertitore', Icon: ArrowLeftRight, href: '/convertitore' },
+    { k: 'impostazioni', label: 'Impostazioni', Icon: Settings, href: '/impostazioni' },
+  ];
+
+  const Item = ({ it }: { it: any }) => (
+    <Link href={it.href} className={`sb-item ${active === it.k ? 'on' : ''}`} title={it.label}>
+      <it.Icon size={17} strokeWidth={1.8} />
+      <span className="sb-hide">{it.label}</span>
+      {!!it.count && <span className="cnt">{it.count}</span>}
+    </Link>
+  );
 
   return (
-    <aside style={{ width: 72, flexShrink: 0, background: 'var(--card)', borderRight: '1px solid var(--bd)', padding: '16px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, position: 'sticky', top: 0, height: '100vh', alignSelf: 'flex-start' }}>
-      {items.map((it) => {
-        const isActive = active === it.k;
-        return (
-          <Link key={it.k} href={it.href} style={{
-            width: 44, height: 44,
-            background: isActive ? 'var(--ac)' : 'transparent',
-            color: isActive ? '#fff' : 'var(--t3)',
-            borderRadius: 10, display: 'flex', flexDirection: 'column',
-            alignItems: 'center', justifyContent: 'center',
-            fontSize: 9, fontWeight: 600, gap: 2, textDecoration: 'none',
-          }}>
-            <span style={{ fontSize: 14 }}>{it.icon}</span>
-            {it.label}
-          </Link>
-        );
-      })}
-      <div style={{ flex: 1 }} />
-      <Link href="/impostazioni" style={{
-        width: 44, height: 44,
-        background: active === 'impostazioni' ? 'var(--ac)' : 'transparent',
-        color: active === 'impostazioni' ? '#fff' : 'var(--t3)',
-        borderRadius: 10, display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center',
-        fontSize: 9, fontWeight: 600, gap: 2, textDecoration: 'none',
-      }}>
-        <span style={{ fontSize: 14 }}>⚙</span>Impost.
-      </Link>
-    </aside>
+    <>
+      <div className="sb-spacer" />
+      <aside className="sb">
+        <div className="sb-brand">
+          <div className="sb-mark">S</div>
+          <div className="sb-hide">
+            <div style={{ fontSize: 15, fontWeight: 600 }}>Studio</div>
+            <div style={{ fontSize: 11, color: 'var(--t3)' }}>Gestionale email</div>
+          </div>
+        </div>
+        <div className="sb-label">Lavoro</div>
+        {lavoro.map((it) => <Item key={it.k} it={it} />)}
+        <div className="sb-label">Strumenti</div>
+        {strumenti.map((it) => <Item key={it.k} it={it} />)}
+        <div className="sb-foot">
+          <div className="sb-av">{initials}</div>
+          <div className="sb-hide" style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nome}</div>
+            <div style={{ fontSize: 11, color: 'var(--t3)' }}>{user?.email}</div>
+          </div>
+          <span className="sb-hide"><ThemeToggle /></span>
+        </div>
+      </aside>
+    </>
   );
 }
 
-export async function TopBar({ title, subtitle, cta }: { title: string; subtitle?: string; cta?: React.ReactNode }) {
+export async function TopBar({ title, subtitle }: { title: string; subtitle?: string }) {
   const sb = await supabaseServer();
-  const { data: { user } } = await sb.auth.getUser();
-  const { data: profilo } = user
-    ? await sb.from('profili_utente').select('nome, initials, avatar_color, ruolo, email').eq('id', user.id).maybeSingle()
-    : { data: null };
-  const { data: utenti } = await sb.from('profili_utente').select('initials, avatar_color, nome');
+  const today = new Date();
+  const in5 = new Date(today); in5.setDate(today.getDate() + 5);
+  const twoDaysAgo = new Date(today); twoDaysAgo.setDate(today.getDate() - 2);
+
+  const [{ data: scad }, { data: senzaRisposta }] = await Promise.all([
+    sb.from('scadenze').select('id, titolo, data_scadenza, email_id').eq('completata', false)
+      .lte('data_scadenza', in5.toISOString().slice(0, 10)).order('data_scadenza').limit(5),
+    sb.from('emails').select('id, subject, from_name, from_email, received_at')
+      .eq('direction', 'in').eq('stato', 'nuovo').in('categoria', ['consulenza', 'nuovo_cliente', 'documenti'])
+      .lte('received_at', twoDaysAgo.toISOString()).order('received_at').limit(5),
+  ]);
+
+  const notifs: Notif[] = [
+    ...(scad ?? []).map((s: any) => {
+      const diff = Math.round((new Date(s.data_scadenza).getTime() - today.getTime()) / 86400000);
+      return { id: 's' + s.id, kind: 'scadenza' as const, title: s.titolo,
+        sub: diff < 0 ? `Scaduta da ${-diff} giorni` : diff === 0 ? 'Scade oggi' : `Scade fra ${diff} giorni`,
+        href: s.email_id ? `/email/${s.email_id}` : '/calendario' };
+    }),
+    ...(senzaRisposta ?? []).map((e: any) => {
+      const days = Math.round((today.getTime() - new Date(e.received_at).getTime()) / 86400000);
+      return { id: 'e' + e.id, kind: 'risposta' as const, title: `${e.from_name || e.from_email} aspetta risposta`,
+        sub: `${e.subject} · da ${days} giorni`, href: `/email/${e.id}` };
+    }),
+  ];
 
   return (
-    <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 28px', background: 'var(--card)', borderBottom: '1px solid var(--bd)', position: 'sticky', top: 0, zIndex: 10 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-        <div style={{ width: 36, height: 36, background: 'var(--ac)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, fontSize: 15 }}>S</div>
-        <div style={{ lineHeight: 1.2 }}>
-          <div style={{ fontWeight: 600, fontSize: 15 }}>{title}</div>
-          {subtitle && <div style={{ fontSize: 11, color: 'var(--t3)' }}>{subtitle}</div>}
-        </div>
+    <header className="tb">
+      <div style={{ minWidth: 0, marginRight: 8 }}>
+        <div style={{ fontWeight: 600, fontSize: 15, whiteSpace: 'nowrap' }}>{title}</div>
+        {subtitle && <div style={{ fontSize: 11.5, color: 'var(--t3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{subtitle}</div>}
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <ThemeToggle />
-        {cta}
-        <div style={{ display: 'flex', gap: -4 }}>
-          {(utenti ?? []).slice(0, 4).map((u: any, i: number) => (
-            <div key={i} title={u.nome} style={{
-              width: 32, height: 32, borderRadius: 999,
-              background: u.avatar_color || '#1e3a5f', color: '#fff',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 11, fontWeight: 600,
-              marginLeft: i > 0 ? -8 : 0, border: '2px solid var(--card)',
-            }}>{u.initials || '?'}</div>
-          ))}
-        </div>
+      <form action="/email" className="tb-search" style={{ marginLeft: 'auto' }}>
+        <Search size={16} />
+        <input name="q" placeholder="Cerca email, cliente, oggetto…" />
+      </form>
+      <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
+        <NotifBell items={notifs} />
+        <RefreshButton />
       </div>
     </header>
   );

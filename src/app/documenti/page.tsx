@@ -1,16 +1,30 @@
 import Link from 'next/link';
 import { supabaseServer } from '@/lib/supabase/server';
 import { NavSidebar, TopBar } from '@/components/NavSidebar';
+import { Search } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
-export default async function DocumentiPage() {
+export default async function DocumentiPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const { q: rawQ } = await searchParams;
+  const q = (rawQ ?? '').trim().replace(/[%,()]/g, ' ').trim();
   const sb = await supabaseServer();
-  const { data: allegati } = await sb
+  let query = sb
     .from('allegati')
     .select('id, filename, content_type, size_bytes, storage_path, email_id, created_at, emails(subject, from_name, from_email, clienti(nome))')
     .order('created_at', { ascending: false })
-    .limit(200);
+    .limit(q ? 500 : 200);
+  if (q) {
+    // email che corrispondono (mittente, nome, oggetto) → tutti i loro allegati, più quelli col nome file che corrisponde
+    const { data: match } = await sb.from('emails').select('id')
+      .or(`from_email.ilike.%${q}%,from_name.ilike.%${q}%,subject.ilike.%${q}%`).limit(1000);
+    const ids = (match ?? []).map((e: any) => e.id);
+    query = ids.length
+      ? query.or(`filename.ilike.%${q}%,email_id.in.(${ids.join(',')})`)
+      : query.ilike('filename', `%${q}%`);
+  }
+  const { data: allegati } = await query;
+  const mittenti = Array.from(new Set((allegati ?? []).map((a: any) => a.emails?.from_email).filter(Boolean)));
 
   const totalBytes = (allegati ?? []).reduce((acc, a: any) => acc + (a.size_bytes || 0), 0);
 
@@ -19,7 +33,21 @@ export default async function DocumentiPage() {
       <TopBar title="Documenti" subtitle={`${allegati?.length ?? 0} allegati dalle email · ${formatSize(totalBytes)} totali`} />
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <NavSidebar active="documenti" />
-        <main style={{ flex: 1, padding: '28px 36px', overflowY: 'auto' }}>
+        <main className="pg">
+          <form action="/documenti" style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
+            <div className="tb-search" style={{ display: 'flex', maxWidth: 'none', flex: 1, background: 'var(--card)', border: '1px solid var(--bd)' }}>
+              <Search size={16} />
+              <input name="q" defaultValue={rawQ ?? ''} placeholder="Cerca per email del mittente, nome, oggetto o nome file…" autoFocus={!!rawQ} />
+            </div>
+            <button className="btn btn-p" type="submit">Cerca</button>
+            {q && <Link href="/documenti" className="btn">Azzera</Link>}
+          </form>
+          {q && (
+            <div style={{ fontSize: 13, color: 'var(--t2)', marginBottom: 14 }}>
+              <b style={{ color: 'var(--text)' }}>{allegati?.length ?? 0}</b> documenti per “{q}”
+              {mittenti.length > 0 && mittenti.length <= 5 && <> · mandati da {mittenti.join(', ')}</>}
+            </div>
+          )}
 
           {allegati && allegati.length > 0 ? (
             <div style={{ background: 'var(--card)', border: '1px solid var(--bd)', borderRadius: 10 }}>
@@ -33,7 +61,9 @@ export default async function DocumentiPage() {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.filename}</div>
                       <div style={{ fontSize: 11, color: 'var(--t3)', marginTop: 2 }}>
-                        {a.emails?.clienti?.nome || a.emails?.from_name || a.emails?.from_email || '—'}
+                        {a.emails?.from_email
+                          ? <Link href={`/documenti?q=${encodeURIComponent(a.emails.from_email)}`} title="Tutti i documenti di questo mittente" style={{ color: 'var(--ac)', textDecoration: 'none' }}>{a.emails?.clienti?.nome || a.emails?.from_name || a.emails.from_email}</Link>
+                          : '—'}
                         {a.emails?.subject && ` · ${a.emails.subject.slice(0, 70)}`}
                       </div>
                     </div>
@@ -58,7 +88,7 @@ export default async function DocumentiPage() {
             </div>
           ) : (
             <div style={{ padding: 40, background: 'var(--card)', border: '1px dashed var(--bd)', borderRadius: 10, textAlign: 'center' }}>
-              <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>Nessun documento ancora</div>
+              <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>{q ? `Nessun documento per “${q}”` : 'Nessun documento ancora'}</div>
               <div style={{ fontSize: 13, color: 'var(--t2)', lineHeight: 1.5 }}>
                 Qui compaiono gli allegati scaricati dalle email in arrivo:<br />
                 PDF (fatture, F24, contratti), Word, Excel, immagini.<br />
