@@ -56,12 +56,30 @@ export async function GET(req: NextRequest) {
           // Determina direction dal from/to
           const isOutgoing = parsed.from.address?.toLowerCase() === account.email.toLowerCase();
 
-          // Insert email
-          const { data: inserted } = await sb
+          // Dedup manuale (il partial unique index su message_id non funziona con PostgREST onConflict).
+          // Controllo prima message_id, poi (account_id, uid) come fallback.
+          if (parsed.messageId) {
+            const { data: dup } = await sb
+              .from('emails')
+              .select('id')
+              .eq('message_id', parsed.messageId)
+              .maybeSingle();
+            if (dup) continue;
+          }
+          const { data: dupByUid } = await sb
             .from('emails')
-            .upsert({
+            .select('id')
+            .eq('account_id', account.id)
+            .eq('uid', parsed.uid)
+            .maybeSingle();
+          if (dupByUid) continue;
+
+          // Insert email
+          const { data: inserted, error: insertErr } = await sb
+            .from('emails')
+            .insert({
               account_id: account.id,
-              message_id: parsed.messageId,
+              message_id: parsed.messageId || null,
               uid: parsed.uid,
               subject: parsed.subject,
               from_name: parsed.from.name,
@@ -74,10 +92,14 @@ export async function GET(req: NextRequest) {
               body_html: parsed.bodyHtml.slice(0, 200000),
               direction: isOutgoing ? 'out' : 'in',
               stato: 'nuovo',
-            }, { onConflict: 'message_id', ignoreDuplicates: false })
+            })
             .select('id')
             .single();
 
+          if (insertErr) {
+            console.error(`Errore insert email UID=${parsed.uid}:`, insertErr);
+            continue;
+          }
           if (!inserted) continue;
 
           // Associa cliente via email mittente
