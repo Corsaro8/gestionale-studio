@@ -13,6 +13,8 @@ const CATEGORIE: { k: string; label: string; color: string; bg: string }[] = [
   { k: 'nuovo_cliente', label: 'Nuovi clienti', color: 'var(--grn)', bg: 'var(--gbg)' },
   { k: 'amministrazione', label: 'Amministrazione studio', color: 'var(--t2)', bg: 'var(--sub2)' },
   { k: 'spam', label: 'Newsletter / Spam', color: 'var(--t3)', bg: 'var(--sub2)' },
+  { k: 'ricevute', label: 'Ricevute di consegna', color: 'var(--t3)', bg: 'var(--sub2)' },
+  { k: 'altro', label: 'Altro', color: 'var(--t3)', bg: 'var(--sub2)' },
 ];
 
 export default async function EmailListPage({ searchParams }: { searchParams: Promise<{ cat?: string; f?: string; q?: string }> }) {
@@ -22,7 +24,8 @@ export default async function EmailListPage({ searchParams }: { searchParams: Pr
 
   let qq = sb.from('emails').select('id, subject, from_name, from_email, received_at, categoria, urgenza, cliente_id, clienti(nome), stato, letta, importante').eq('direction', 'in').order('received_at', { ascending: false }).limit(100);
   if (cat) qq = qq.eq('categoria', cat);
-  if (f === 'unread') qq = qq.eq('letta', false).neq('categoria', 'spam');
+  else if (!q) qq = qq.or('categoria.is.null,categoria.not.in.(spam,ricevute)');
+  if (f === 'unread') qq = qq.eq('letta', false).or('categoria.is.null,categoria.not.in.(spam,ricevute)');
   if (f === 'star') qq = qq.eq('importante', true);
   if (q) qq = qq.or(`from_email.ilike.%${q}%,from_name.ilike.%${q}%,subject.ilike.%${q}%`);
   const { data: emails } = await qq;

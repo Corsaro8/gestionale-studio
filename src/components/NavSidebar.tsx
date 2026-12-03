@@ -12,7 +12,7 @@ export async function NavSidebar({ active }: { active: Active }) {
   const { data: { user } } = await sb.auth.getUser();
   const [{ count: openTasks }, { count: unread }, { data: profilo }] = await Promise.all([
     sb.from('tasks').select('id', { count: 'exact', head: true }).in('stato', ['da_fare', 'in_lavorazione', 'in_attesa']),
-    sb.from('emails').select('id', { count: 'exact', head: true }).eq('letta', false).eq('direction', 'in').neq('categoria', 'spam'),
+    sb.from('emails').select('id', { count: 'exact', head: true }).eq('letta', false).eq('direction', 'in').or('categoria.is.null,categoria.not.in.(spam,ricevute)'),
     user ? sb.from('profili_utente').select('nome, initials, email').eq('id', user.id).maybeSingle() : Promise.resolve({ data: null } as any),
   ]);
 

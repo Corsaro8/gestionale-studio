@@ -26,12 +26,13 @@ Leggi l'email e restituisci SOLO un JSON (senza testo intorno) con questa strutt
 CATEGORIE:
 - pec_enti: PEC da Agenzia Entrate, INPS, INAIL, Camera Commercio, Guardia di Finanza, Equitalia, Comune
 - documenti: cliente manda fatture, ricevute, F24 pagati, estratti conto, contratti da registrare
-- consulenza: cliente chiede informazioni fiscali, "posso dedurre X?", "quando conviene aprire SRL?"
+- consulenza: QUALSIASI cliente che chiede qualcosa o aspetta una risposta (domande fiscali, pratiche, chiarimenti, appuntamenti), es. "posso dedurre X?", "quando conviene aprire SRL?"
 - scadenza_fiscale: promemoria scadenze fisse (F24, LIPE, dichiarazioni)
 - amministrazione: email interne studio, fornitori software, banca, dipendenti
 - nuovo_cliente: primo contatto da potenziale cliente
 - spam: pubblicità, newsletter, promozioni
-- altro: tutto il resto
+- altro: solo se davvero non rientra in nessuna delle precedenti
+- Avvisi di mancata consegna (email non recapitata): amministrazione, urgenza media, task 'Verificare indirizzo e reinviare'
 
 URGENZA:
 - alta: scadenza entro 7 giorni, PEC AdE con termini, urgenze dichiarate

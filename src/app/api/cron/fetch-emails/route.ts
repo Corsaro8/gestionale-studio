@@ -168,8 +168,14 @@ export async function GET(req: NextRequest) {
             }
           }
 
+          // Conferme di consegna/lettura: niente AI, archiviate subito
+          const isRicevuta = !isOutgoing && /^(successful mail delivery report|recapitato:|letto:|read:|delivered:)/i.test(parsed.subject || '');
+          if (isRicevuta) {
+            await sb.from('emails').update({ categoria: 'ricevute', letta: true, urgenza: 'bassa' }).eq('id', inserted.id);
+          }
+
           // Classificazione SOLO email entranti
-          if (!isOutgoing) {
+          if (!isOutgoing && !isRicevuta) {
             const cls = await classifyEmail({
               subject: parsed.subject,
               from: `${parsed.from.name || ''} <${parsed.from.address}>`,

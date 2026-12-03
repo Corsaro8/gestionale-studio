@@ -40,7 +40,7 @@ export default async function OggiPage({ searchParams }: { searchParams: Promise
       .in('stato', ['da_fare', 'in_lavorazione', 'in_attesa', 'pronto']).order('scadenza', { ascending: true, nullsFirst: false }).limit(200),
     sb.from('tasks').select('id, titolo, urgenza, scadenza, categoria, email_id, importante, stato, created_at, closed_at, clienti(nome), emails(from_name, from_email, received_at)')
       .eq('stato', 'chiuso').order('closed_at', { ascending: false }).limit(20),
-    sb.from('emails').select('id', { count: 'exact', head: true }).eq('letta', false).eq('direction', 'in').neq('categoria', 'spam'),
+    sb.from('emails').select('id', { count: 'exact', head: true }).eq('letta', false).eq('direction', 'in').or('categoria.is.null,categoria.not.in.(spam,ricevute)'),
     sb.from('emails').select('id', { count: 'exact', head: true }).eq('importante', true),
     sb.from('scadenze').select('id, titolo, data_scadenza, urgenza, tipo, importo, email_id, completata, clienti(nome)')
       .gte('data_scadenza', from.toISOString().slice(0, 10)).lte('data_scadenza', to.toISOString().slice(0, 10)).order('data_scadenza'),
