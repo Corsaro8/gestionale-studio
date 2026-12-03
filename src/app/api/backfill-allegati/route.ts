@@ -2,8 +2,7 @@
 // Rilegge i messaggi dalla casella IMAP e salva gli allegati per le email che non ne hanno.
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, supabaseServer } from '@/lib/supabase/server';
-import { fetchNewEmails } from '@/lib/imap-service';
-import { saveAttachments } from '@/lib/save-attachments';
+import { backfillAttachments } from '@/lib/backfill-attachments';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -29,26 +28,11 @@ export async function GET(req: NextRequest) {
 
   const results: any[] = [];
   for (const account of accounts ?? []) {
-    const out = { account: account.email, messaggi: 0, con_allegati: 0, salvati: 0, errore: null as string | null };
     try {
-      const msgs = await fetchNewEmails(account as any, { sinceDays: days, maxMessages: 400 });
-      out.messaggi = msgs.length;
-      for (const m of msgs) {
-        if (!m.attachments?.length) continue;
-        out.con_allegati++;
-        let { data: em } = m.messageId
-          ? await sb.from('emails').select('id').eq('account_id', account.id).eq('message_id', m.messageId).maybeSingle()
-          : { data: null };
-        if (!em && m.uid) ({ data: em } = await sb.from('emails').select('id').eq('account_id', account.id).eq('uid', m.uid).maybeSingle());
-        if (!em) continue;
-        const { count } = await sb.from('allegati').select('id', { count: 'exact', head: true }).eq('email_id', em.id);
-        if (count) continue;
-        out.salvati += await saveAttachments(sb, account.user_id, em.id, m.attachments);
-      }
+      results.push(await backfillAttachments(sb, account, days, 400));
     } catch (e: any) {
-      out.errore = e?.message ?? String(e);
+      results.push({ account: account.email, errore: e?.message ?? String(e) });
     }
-    results.push(out);
   }
   return NextResponse.json({ ok: true, results });
 }

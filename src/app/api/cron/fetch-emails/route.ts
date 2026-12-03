@@ -8,6 +8,7 @@ import { fetchNewEmails } from '@/lib/imap-service';
 import { classifyEmail } from '@/lib/claude-classifier';
 import { extractPromesse } from '@/lib/promesse-extractor';
 import { saveAttachments } from '@/lib/save-attachments';
+import { backfillAttachments } from '@/lib/backfill-attachments';
 import type { EmailAccount } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -206,10 +207,23 @@ export async function GET(req: NextRequest) {
         }).eq('id', logId);
       }
 
+      // Una sola volta per casella: recupera gli allegati delle email importate prima del salvataggio allegati
+      let allegatiRecuperati: any = null;
+      if (!account.allegati_recuperati) {
+        await sb.from('email_accounts').update({ allegati_recuperati: true }).eq('id', account.id);
+        try {
+          allegatiRecuperati = await backfillAttachments(sb, account, 60, 250);
+        } catch (e: any) {
+          console.error('Recupero allegati fallito', account.email, e);
+          allegatiRecuperati = { errore: e?.message ?? String(e) };
+        }
+      }
+
       results.push({
         account: account.email,
         fetched: emails.length,
         classified,
+        allegatiRecuperati,
       });
     } catch (e: any) {
       console.error('Sync account error', account.email, e);
