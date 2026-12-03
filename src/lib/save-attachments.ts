@@ -12,6 +12,8 @@ export async function saveAttachments(sb: any, userId: string, emailId: string, 
       const nameLower = filename.toLowerCase();
       const size = att.size || att.content?.length || 0;
 
+      // Parti tecniche delle ricevute di consegna (delivery-status, header, messaggi inoltrati)
+      if (ct.startsWith('message/') || ct.startsWith('text/rfc822')) continue;
       // Firme digitali PEC: buste crittografiche inutili
       if (nameLower.endsWith('.p7m') || nameLower.endsWith('.p7s')) continue;
       // Limite bucket 5MB
@@ -25,7 +27,7 @@ export async function saveAttachments(sb: any, userId: string, emailId: string, 
         ct.includes('wordprocessingml') || ct.includes('msword') || /\.docx?$/.test(nameLower) ||
         ct.includes('spreadsheetml') || ct.includes('excel') || /\.(xlsx?|csv)$/.test(nameLower) ||
         ct.includes('presentationml') || ct.includes('powerpoint') || /\.pptx?$/.test(nameLower) ||
-        ct === 'text/plain' || nameLower.endsWith('.txt') ||
+        (ct === 'text/plain' && nameLower.endsWith('.txt')) ||
         isImage;
       if (!isUseful) continue;
 

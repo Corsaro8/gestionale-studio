@@ -22,7 +22,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
     .limit(1);
   const bozza = bozze?.[0];
 
-  const { data: allegati } = await sb.from('allegati').select('id, filename, size_bytes, storage_path').eq('email_id', id).order('filename');
+  const { data: allegati } = await sb.from('allegati').select('id, filename, size_bytes, storage_path').eq('email_id', id).not('content_type', 'ilike', 'message/%').not('content_type', 'ilike', 'text/rfc822%').order('filename');
 
   if (!email) return <div style={{ padding: 40 }}>Email non trovata</div>;
   if (!email.letta) await sb.from('emails').update({ letta: true }).eq('id', id);

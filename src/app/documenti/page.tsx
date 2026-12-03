@@ -12,6 +12,8 @@ export default async function DocumentiPage({ searchParams }: { searchParams: Pr
   let query = sb
     .from('allegati')
     .select('id, filename, content_type, size_bytes, storage_path, email_id, created_at, emails(subject, from_name, from_email, clienti(nome))')
+    .not('content_type', 'ilike', 'message/%')
+    .not('content_type', 'ilike', 'text/rfc822%')
     .order('created_at', { ascending: false })
     .limit(q ? 500 : 200);
   if (q) {
