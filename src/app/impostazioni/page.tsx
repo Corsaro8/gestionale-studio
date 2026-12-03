@@ -11,7 +11,7 @@ export default async function ImpostazioniPage() {
   const { data: accounts } = await sb.from('email_accounts').select('*').order('created_at');
   const { data: utenti } = await sb.from('profili_utente').select('*');
 
-  const imapAccount = accounts?.find(a => a.tipo === 'imap');
+  const imapAccounts = accounts?.filter(a => a.tipo === 'imap') ?? [];
   const pecAccounts = accounts?.filter(a => a.tipo === 'pec') ?? [];
 
   return (
@@ -26,13 +26,14 @@ export default async function ImpostazioniPage() {
             <div style={{ fontSize: 13, color: 'var(--t2)' }}>Collega caselle email, aggiungi utenti, configura l'AI</div>
           </div>
 
-          {/* IMAP account */}
-          <Section title="Casella principale (IMAP/SMTP)" subtitle="La casella da cui leggere e inviare le email ordinarie">
-            {imapAccount ? (
-              <AccountRow account={imapAccount} />
-            ) : (
-              <AddAccountForm tipo="imap" />
+          {/* IMAP accounts (multiple allowed) */}
+          <Section title="Caselle email (IMAP/SMTP)" subtitle="Aggiungine quante ne vuoi: rmnet, altre email ordinarie. Le email arrivano tutte insieme nella dashboard.">
+            {imapAccounts.length > 0 && (
+              <div style={{ marginBottom: 12 }}>
+                {imapAccounts.map(a => <AccountRow key={a.id} account={a} />)}
+              </div>
             )}
+            <AddAccountForm tipo="imap" />
           </Section>
 
           {/* PEC accounts */}
