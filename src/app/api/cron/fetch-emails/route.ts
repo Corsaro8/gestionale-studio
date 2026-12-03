@@ -34,12 +34,13 @@ export async function GET(req: NextRequest) {
 
   const results: any[] = [];
   for (const account of accounts ?? []) {
+    let logId: string | undefined;
     try {
       const logRes = await sb.from('sync_logs').insert({
         account_id: account.id,
         started_at: new Date().toISOString(),
       }).select('id').single();
-      const logId = logRes.data?.id;
+      logId = logRes.data?.id;
 
       const emails = await fetchNewEmails(account as EmailAccount, {
         sinceDays: account.historical_import_done ? 1 : 30,
@@ -202,7 +203,16 @@ export async function GET(req: NextRequest) {
       });
     } catch (e: any) {
       console.error('Sync account error', account.email, e);
-      results.push({ account: account.email, error: e.message });
+      const errMsg = e?.message || String(e);
+      // Chiudi il log anche in caso di errore, altrimenti resta orfano (ended_at null)
+      if (logId) {
+        await sb.from('sync_logs').update({
+          ended_at: new Date().toISOString(),
+          success: false,
+          error_message: errMsg.slice(0, 500),
+        }).eq('id', logId);
+      }
+      results.push({ account: account.email, error: errMsg });
     }
   }
 
