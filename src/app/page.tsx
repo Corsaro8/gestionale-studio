@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { supabaseServer } from '@/lib/supabase/server';
 import { NavSidebar, TopBar } from '@/components/NavSidebar';
+import { SyncButton } from './sync-button';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +48,15 @@ export default async function OggiPage() {
   // Promesse da mantenere
   const { data: promesse } = await sb.rpc('promesse_da_mantenere');
 
+  // Ultima sync email (per mostrare quando è stato aggiornato)
+  const { data: lastSync } = await sb
+    .from('sync_logs')
+    .select('ended_at, started_at, emails_fetched, emails_classified, success')
+    .order('started_at', { ascending: false })
+    .limit(1);
+  const ultimaSync = lastSync?.[0]?.ended_at || lastSync?.[0]?.started_at || null;
+  const cronInCorso = lastSync?.[0] && !lastSync[0].ended_at;
+
   const dateStr = today.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
@@ -56,13 +66,16 @@ export default async function OggiPage() {
         <NavSidebar active="oggi" />
         <main style={{ flex: 1, padding: '28px 36px', overflowY: 'auto' }}>
 
-          <div style={{ marginBottom: 28 }}>
-            <h1 style={{ margin: '0 0 6px', fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em' }}>
-              Buongiorno{user?.email ? `, ${user.email.split('@')[0]}` : ''}
-            </h1>
-            <div style={{ fontSize: 14, color: 'var(--t2)' }}>
-              Hai <b className="mono">{c.azioni_da_fare}</b> cose importanti oggi.
+          <div style={{ marginBottom: 28, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
+            <div>
+              <h1 style={{ margin: '0 0 6px', fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em' }}>
+                Buongiorno{user?.email ? `, ${user.email.split('@')[0]}` : ''}
+              </h1>
+              <div style={{ fontSize: 14, color: 'var(--t2)' }}>
+                Hai <b className="mono">{c.azioni_da_fare}</b> cose importanti oggi.
+              </div>
             </div>
+            <SyncButton ultimaSync={ultimaSync} inCorso={!!cronInCorso} />
           </div>
 
           {/* KPI */}
