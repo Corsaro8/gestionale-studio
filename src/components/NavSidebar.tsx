@@ -1,16 +1,17 @@
 import Link from 'next/link';
 
-export function NavSidebar({ active }: { active: 'oggi' | 'clienti' | 'kanban' | 'email' | 'documenti' | 'impostazioni' }) {
+export function NavSidebar({ active }: { active: 'oggi' | 'clienti' | 'kanban' | 'calendario' | 'email' | 'documenti' | 'impostazioni' }) {
   const items = [
     { k: 'oggi', label: 'Oggi', icon: '●', href: '/' },
     { k: 'clienti', label: 'Clienti', icon: '◉', href: '/clienti' },
-    { k: 'kanban', label: 'Scad.', icon: '◆', href: '/kanban' },
+    { k: 'kanban', label: 'Tasks', icon: '◆', href: '/kanban' },
+    { k: 'calendario', label: 'Agenda', icon: '▦', href: '/calendario' },
     { k: 'email', label: 'Email', icon: '✉', href: '/email' },
     { k: 'documenti', label: 'Doc', icon: '▤', href: '/documenti' },
   ] as const;
 
   return (
-    <aside style={{ width: 72, flexShrink: 0, background: 'var(--card)', borderRight: '1px solid var(--bd)', padding: '16px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+    <aside style={{ width: 72, flexShrink: 0, background: 'var(--card)', borderRight: '1px solid var(--bd)', padding: '16px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, position: 'sticky', top: 0, height: '100vh', alignSelf: 'flex-start' }}>
       {items.map((it) => {
         const isActive = active === it.k;
         return (
