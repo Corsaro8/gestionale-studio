@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase/server';
 import { fetchNewEmails } from '@/lib/imap-service';
 import { classifyEmail } from '@/lib/claude-classifier';
 import { extractPromesse } from '@/lib/promesse-extractor';
+import { saveAttachments } from '@/lib/save-attachments';
 import type { EmailAccount } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -103,60 +104,8 @@ export async function GET(req: NextRequest) {
           }
           if (!inserted) continue;
 
-          // Salva allegati utili: PDF, Office, immagini grandi. Skip firme PEC.
-          for (const att of parsed.attachments ?? []) {
-            try {
-              const filename = att.filename || 'allegato';
-              const ct = (att.contentType || '').toLowerCase();
-              const nameLower = filename.toLowerCase();
-              const size = att.size || 0;
-
-              // Skip firme digitali PEC (sempre .p7m/.p7s/.smime) - sono buste crittografiche inutili
-              if (nameLower.endsWith('.p7m') || nameLower.endsWith('.p7s') || nameLower.endsWith('.smime.p7s')) continue;
-              // Skip oversized (limite bucket 5MB)
-              if (size > 5 * 1024 * 1024) continue;
-
-              const isImage = ct.startsWith('image/');
-              // Skip immagini piccole (banner firma)
-              if (isImage && size < 30 * 1024) continue;
-
-              // Filtro tipi utili
-              const isUseful =
-                ct.includes('pdf') || nameLower.endsWith('.pdf') ||
-                ct.includes('wordprocessingml') || ct.includes('msword') || nameLower.endsWith('.doc') || nameLower.endsWith('.docx') ||
-                ct.includes('spreadsheetml') || ct.includes('excel') || nameLower.endsWith('.xls') || nameLower.endsWith('.xlsx') || nameLower.endsWith('.csv') ||
-                ct.includes('presentationml') || ct.includes('powerpoint') || nameLower.endsWith('.ppt') || nameLower.endsWith('.pptx') ||
-                ct === 'text/plain' || nameLower.endsWith('.txt') ||
-                isImage;
-              if (!isUseful) continue;
-
-              // Upload su Storage
-              const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
-              const storagePath = `${account.user_id}/${inserted.id}/${Date.now()}-${safeName}`;
-              const { error: uploadErr } = await sb.storage.from('allegati').upload(storagePath, att.content, {
-                contentType: att.contentType || 'application/octet-stream',
-                upsert: false,
-              });
-              if (uploadErr) {
-                console.error(`Upload allegato "${filename}" fallito:`, uploadErr);
-                // salviamo comunque il metadato senza storage_path per non perdere l'info
-                await sb.from('allegati').insert({
-                  email_id: inserted.id, filename, content_type: att.contentType, size_bytes: size,
-                });
-                continue;
-              }
-
-              await sb.from('allegati').insert({
-                email_id: inserted.id,
-                filename,
-                content_type: att.contentType || 'application/octet-stream',
-                size_bytes: size,
-                storage_path: storagePath,
-              });
-            } catch (e) {
-              console.error('Errore gestione allegato:', e);
-            }
-          }
+          // Allegati utili (PDF, Office, immagini grandi; niente firme PEC)
+          await saveAttachments(sb, account.user_id, inserted.id, parsed.attachments ?? []);
 
           // Associa cliente via email mittente
           if (!isOutgoing) {

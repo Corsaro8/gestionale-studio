@@ -22,6 +22,8 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
     .limit(1);
   const bozza = bozze?.[0];
 
+  const { data: allegati } = await sb.from('allegati').select('id, filename, size_bytes, storage_path').eq('email_id', id).order('filename');
+
   if (!email) return <div style={{ padding: 40 }}>Email non trovata</div>;
   if (!email.letta) await sb.from('emails').update({ letta: true }).eq('id', id);
 
@@ -47,6 +49,32 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
               <Field label="Urgenza" value={email.urgenza ?? '—'} color={email.urgenza === 'alta' ? 'var(--red)' : undefined} />
               <Field label="Stato" value={email.stato} />
             </div>
+
+            {/* Allegati */}
+            {allegati && allegati.length > 0 && (
+              <div style={{ marginBottom: 20 }}>
+                <div className="label">Allegati ({allegati.length})</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {allegati.map((a: any) => {
+                    const ext = (a.filename.split('.').pop() || '').slice(0, 4).toUpperCase();
+                    const kb = a.size_bytes ? (a.size_bytes > 1048576 ? `${(a.size_bytes / 1048576).toFixed(1)} MB` : `${Math.round(a.size_bytes / 1024)} KB`) : '';
+                    const inner = (
+                      <>
+                        <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', background: ext === 'PDF' ? '#d13c3c' : /XLS|CSV/.test(ext) ? '#217346' : /DOC/.test(ext) ? '#2b579a' : '#5a6378', borderRadius: 5, padding: '4px 6px' }}>{ext || 'FILE'}</span>
+                        <span style={{ minWidth: 0 }}>
+                          <span style={{ display: 'block', fontSize: 13, fontWeight: 500, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.filename}</span>
+                          <span style={{ display: 'block', fontSize: 11, color: 'var(--t3)' }}>{a.storage_path ? `${kb} · tocca per aprire` : 'non salvato'}</span>
+                        </span>
+                      </>
+                    );
+                    const st = { display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', border: '1px solid var(--bd)', borderRadius: 10, background: 'var(--card)', textDecoration: 'none', color: 'inherit' } as const;
+                    return a.storage_path
+                      ? <a key={a.id} href={`/api/allegati/${a.id}/download`} target="_blank" rel="noopener" style={st}>{inner}</a>
+                      : <div key={a.id} style={st}>{inner}</div>;
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Sintesi AI */}
             {email.sintesi && (
